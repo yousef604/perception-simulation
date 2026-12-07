@@ -32,17 +32,30 @@ over time. Extents cover observed depth pixels, not hidden parts of an object.
 
 ## Install from the `joe-perception` branch on the VM
 
-The simulation requires Ubuntu 24.04, ROS 2 Jazzy, and Gazebo Harmonic. In the VM,
-clone the simulation and this perception repository into its `src/` directory.
-Use a virtual environment that
-can see system ROS packages so `ultralytics` and the ROS node use one Python
+The simulation requires Ubuntu 24.04, ROS 2 Jazzy, and Gazebo Harmonic. This
+repository is private, so sign in with GitHub CLI before cloning it. GitHub
+account passwords do not work for `git clone`. Use the `yousef604` account
+that has access to this repository:
+
+```bash
+sudo apt update
+sudo apt install gh curl lsb-release gnupg
+gh auth login --web --git-protocol https
+gh auth setup-git
+git clone https://github.com/abdelrahmanmohamedawad1-svg/car-drone-simulation.git ~/car-drone-simulation
+git clone -b joe-perception https://github.com/yousef604/perception-simulation.git ~/car-drone-simulation/src/gazebo_object_perception
+```
+
+Install Gazebo Harmonic's OSRF package source for the Python bindings required
+by the simulation, then the ROS packages. Use a virtual environment that can
+see system ROS packages so `ultralytics` and the ROS node use one Python
 interpreter:
 
 ```bash
-git clone https://github.com/abdelrahmanmohamedawad1-svg/car-drone-simulation.git ~/car-drone-simulation
-git clone -b joe-perception https://github.com/yousef604/perception-simulation.git ~/car-drone-simulation/src/gazebo_object_perception
+sudo curl https://packages.osrfoundation.org/gazebo.gpg --output /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] https://packages.osrfoundation.org/gazebo/ubuntu-stable $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/gazebo-stable.list > /dev/null
 sudo apt update
-sudo apt install python3-venv python3-colcon-common-extensions \
+sudo apt install gz-harmonic python3-venv python3-colcon-common-extensions \
   python3-gz-transport13 python3-gz-msgs10 \
   ros-jazzy-ros-gz ros-jazzy-cv-bridge \
   ros-jazzy-message-filters ros-jazzy-sensor-msgs-py \
@@ -111,4 +124,6 @@ python3 -m unittest discover -s test -v
 
 Sources: [simulation interface](https://github.com/abdelrahmanmohamedawad1-svg/car-drone-simulation/blob/main/src/car_drone_joint_test/INTERFACE.md),
 [simulation camera bridge](https://github.com/abdelrahmanmohamedawad1-svg/car-drone-simulation/blob/main/src/car_drone_sim/config/bridge.yaml),
-[YOLO segmentation outputs](https://docs.ultralytics.com/tasks/segment).
+[YOLO segmentation outputs](https://docs.ultralytics.com/tasks/segment),
+[Gazebo Harmonic Ubuntu packages](https://gazebosim.org/docs/harmonic/install_ubuntu/),
+[GitHub CLI authentication](https://cli.github.com/manual/gh_auth_login).
