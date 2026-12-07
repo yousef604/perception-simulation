@@ -4,7 +4,7 @@ This ROS 2 Jazzy package uses the [car-drone simulation](https://github.com/abde
 and its simulated D435i camera. It tests YOLO instance segmentation on Gazebo
 images and lifts each mask into a 3D point cloud. It does not generate a map.
 
-The simulation already bridges these ROS topics when launched with `cameras:=true`:
+The combined launch in this repository bridges these Gazebo camera topics to ROS:
 
 | Input | Type |
 | --- | --- |
@@ -29,6 +29,64 @@ Y down, Z forward. No robot TF or odometry is needed for this test.
 
 An instance ID is valid only within its frame; this node does not track objects
 over time. Extents cover observed depth pixels, not hidden parts of an object.
+
+## Handoff to the mapping team
+
+Use `/perception/segmented_points` for detected, labeled object points and
+`/perception/points` for the sampled, unlabeled scene cloud. The former is a
+single cloud per processed RGB-D frame, containing all accepted YOLO instances.
+Points outside YOLO masks are absent from that cloud; it is **not** a complete
+semantic map of the room. The simulation's `/car_drone/d435i/points` is its
+native cloud, useful as a reference for the depth projection.
+
+| Field in `/perception/segmented_points` | ROS PointField type | Meaning |
+| --- | --- | --- |
+| `x`, `y`, `z` | `FLOAT32` | Point coordinates in metres in `d435i_optical_frame` |
+| `rgb` | `FLOAT32` | Packed RGB sampled from the camera image; RViz can display this as RGB8 |
+| `class_id` | `UINT32` | YOLO class index |
+| `instance_id` | `UINT32` | Mask index for this frame only |
+| `confidence` | `FLOAT32` | YOLO detection confidence for that instance |
+
+`/perception/points` has only `x`, `y`, `z` fields. Both clouds copy the RGB
+image header, so the header stamp is the image capture time. The JSON string in
+`/perception/objects` includes the same `frame_id`, `stamp_sec`, and
+`stamp_nanosec`; use these to match an object record to its cloud frame. Each
+object record has `instance_id`, `class_id`, `class_name`, `confidence`,
+`point_count`, `center_xyz_m`, and `observed_extent_xyz_m`. The center is the
+median of that instance's visible 3D points. Each extent component is the
+difference between the 95th and 5th percentiles on that camera axis. This is a
+robust visible extent, **not** an oriented bounding box or the full physical
+size. For example, a ball's measured Z extent covers the visible surface and
+can be much smaller than its diameter.
+
+All coordinates are in the camera optical frame: X points right, Y down, and Z
+forward. The package does not publish a camera-to-robot or camera-to-map TF,
+odometry, object tracks, or a map. A mapper must obtain the robot pose and the
+camera extrinsic transform from the delivered simulation, then transform each
+cloud using its own timestamp before accumulating points in a map frame. The
+camera-only bridge in `car_drone_test.launch.py` does not bridge odometry.
+Instance IDs can change on every frame, so do not use them as persistent map
+object IDs. YOLO uses COCO categories; unknown objects and room structure have
+no semantic label in this output.
+
+The node samples every third image pixel by default and accepts depth between
+0.2 and 5.0 metres. Parameters `point_stride`, `min_depth`, `max_depth`,
+`confidence`, and `min_object_points` control this behavior. No point-cloud
+files are written; subscribe to the topics or record a rosbag if persistent
+data is needed.
+
+In the tested Ubuntu 24.04 / ROS 2 Jazzy / Gazebo Harmonic VMware run, the
+pipeline produced 22,203 raw points and 346 segmented points in one frame:
+YOLO found a sports ball (160 points, confidence 0.86) and a chair (186 points,
+confidence 0.26). The overlay showed masks on those scene objects. Software
+rendering delivered roughly 1.3 processed cloud frames per second in that
+session. These figures are an observed smoke test, not guaranteed rates or
+dimensions for other runs.
+
+| Detected object in that frame | Observed X × Y × Z extent (m) |
+| --- | --- |
+| Sports ball | 0.478 × 0.485 × 0.151 |
+| Chair | 0.594 × 0.382 × 1.150 |
 
 ## Install from the `joe-perception` branch on the VM
 
@@ -92,7 +150,8 @@ does not prove that the depth projection failed; inspect the raw cloud and RGB
 overlay separately. To test the model reliably, place a visually recognizable
 COCO object in view or use a Gazebo model with realistic geometry and texture.
 
-If the simulation is already running, launch **only** the perception node:
+If the simulation is already running **and** its RGB, depth, and CameraInfo
+topics are already bridged to ROS, launch only the perception node:
 
 ```bash
 ros2 launch gazebo_object_perception perception.launch.py
@@ -108,17 +167,20 @@ Adjust `confidence:=0.15` to inspect weaker predictions, with more false positiv
 ros2 topic hz /car_drone/d435i/image
 ros2 topic hz /car_drone/d435i/depth_image
 ros2 topic hz /perception/points
-ros2 topic echo /perception/objects
+ros2 topic echo /perception/objects --once --full-length
 ros2 run rqt_image_view rqt_image_view /perception/overlay
 ```
 
-In RViz, set Fixed Frame to `d435i_optical_frame`, then add PointCloud2 displays
-for `/car_drone/d435i/points` and `/perception/segmented_points`. Set the latter's
-Color Transformer to RGB. A successful object result has a visible mask in the
-overlay, an object record with nonzero point count, and points in the segmented
-cloud. If the raw cloud is nonempty but `/perception/objects` stays empty, the
-camera/depth side works and YOLO has not recognized the rendered objects at the
-current confidence.
+In RViz (`LIBGL_ALWAYS_SOFTWARE=1 rviz2` in the tested VMware guest), set Fixed
+Frame to `d435i_optical_frame`, then add PointCloud2 displays for
+`/perception/points` and `/perception/segmented_points`. To inspect the object
+points alone, disable the raw cloud and leave only the segmented cloud enabled.
+Set its Color Transformer to RGB8 and Size (Pixels) to 3–5. A successful object
+result has a visible mask in the overlay, an object record with nonzero point
+count, and points in the segmented cloud. If the raw cloud is nonempty but the
+`objects` array in `/perception/objects` remains empty, the camera/depth side
+works and YOLO has not recognized the rendered objects at the current
+confidence.
 
 Run the ROS-independent geometry tests with:
 
