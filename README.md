@@ -73,11 +73,16 @@ The repository includes the existing `yolo26n-seg.pt` weight in `models/`, so
 the default launch does not download a model. Installing Python packages still
 needs internet unless they are already available in the VM.
 
-One command starts Gazebo, its existing camera bridge, and the perception node:
+One command starts Gazebo, a camera-only ROS bridge, and the perception node.
+The camera bridge does not depend on the simulation's flight-controller relay:
 
 ```bash
-ros2 launch gazebo_object_perception car_drone_test.launch.py world:=apartment
+LIBGL_ALWAYS_SOFTWARE=1 ros2 launch gazebo_object_perception car_drone_test.launch.py world:=apartment
 ```
+
+The software rendering setting helps Gazebo Harmonic display correctly in some
+VMware guests. It may reduce frame rate. On a machine where accelerated Gazebo
+rendering works, omit `LIBGL_ALWAYS_SOFTWARE=1`.
 
 The `apartment` world has furniture and obstacles. For a fixed sensor check use
 `world:=sensor_test`. That world has plain boxes, which a COCO-trained YOLO model

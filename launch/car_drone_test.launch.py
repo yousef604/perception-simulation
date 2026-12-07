@@ -1,4 +1,4 @@
-"""Start the delivered car-drone simulation and the YOLO perception node together."""
+"""Start Gazebo, the RGB-D ROS bridge, and YOLO perception together."""
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -15,6 +15,13 @@ import os
 def generate_launch_description():
     sim_launch = os.path.join(get_package_share_directory('car_drone_sim'),
                               'launch', 'sim.launch.py')
+    camera_bridges = [
+        '/car_drone/d435i/image@sensor_msgs/msg/Image[gz.msgs.Image',
+        '/car_drone/d435i/depth_image@sensor_msgs/msg/Image[gz.msgs.Image',
+        '/car_drone/d435i/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo',
+        '/car_drone/d435i/points@sensor_msgs/msg/PointCloud2[gz.msgs.PointCloudPacked',
+        '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
+    ]
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='apartment'),
         DeclareLaunchArgument('gui', default_value='true'),
@@ -26,9 +33,11 @@ def generate_launch_description():
             launch_arguments={
                 'world': LaunchConfiguration('world'),
                 'gui': LaunchConfiguration('gui'),
-                'bridge': 'true',
-                'cameras': 'true',
+                'bridge': 'false',
             }.items()),
+        Node(package='ros_gz_bridge', executable='parameter_bridge',
+             name='perception_camera_bridge', arguments=camera_bridges,
+             output='screen'),
         Node(package='gazebo_object_perception', executable='rgbd_yolo',
              parameters=[{
                  'model_path': LaunchConfiguration('model_path'),
